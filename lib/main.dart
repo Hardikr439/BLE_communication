@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'pages/sos_page.dart';
 import 'pages/ble_mesh_chat_page.dart';
 import 'pages/profile_page.dart';
@@ -7,6 +8,7 @@ import 'pages/friends_page.dart';
 import 'pages/private_chat_page.dart';
 import 'pages/debug_panel_page.dart';
 import 'models/friend.dart';
+import 'services/cloud_sync_service.dart';
 
 /// BLE Mesh App
 ///
@@ -16,8 +18,10 @@ import 'models/friend.dart';
 /// - Friend-based private messaging
 ///
 /// Works without internet connection using Bluetooth Low Energy.
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
+  await CloudSyncService.instance.init();
 
   // Set preferred orientations
   SystemChrome.setPreferredOrientations([

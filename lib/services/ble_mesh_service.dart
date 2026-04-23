@@ -11,6 +11,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'package:geolocator/geolocator.dart';
+import '../models/cloud_message.dart';
+import 'cloud_sync_service.dart';
 
 // ============================================================================
 // Constants & Configuration
@@ -284,6 +286,7 @@ class BleMeshService extends ChangeNotifier {
   static final BleMeshService _instance = BleMeshService._internal();
   static BleMeshService get instance => _instance;
   BleMeshService._internal();
+  final CloudSyncService _cloudSyncService = CloudSyncService.instance;
 
   // -------------------------------------------------------------------------
   // State
@@ -448,6 +451,7 @@ class BleMeshService extends ChangeNotifier {
 
       // Start mesh timers
       _startMeshTimers();
+      await _cloudSyncService.init();
 
       _isInitialized = true;
       _statusController.add("Ready (Mesh Mode)");
@@ -857,6 +861,7 @@ class BleMeshService extends ChangeNotifier {
           messages.add(msg);
           _messageController.add(msg);
           notifyListeners();
+          unawaited(_persistForCloud(msg));
         } else {
           // Multi-segment: store and attempt reassembly
           final key = 'h:$msgIdHash:$senderIdHash';
@@ -892,6 +897,7 @@ class BleMeshService extends ChangeNotifier {
             messages.add(msg);
             _messageController.add(msg);
             notifyListeners();
+            unawaited(_persistForCloud(msg));
             // Cleanup buffer after assembly
             _reassemblyBuffers.remove(key);
           }
@@ -1221,6 +1227,7 @@ class BleMeshService extends ChangeNotifier {
     messages.add(msg);
     _messageController.add(msg);
     notifyListeners();
+    await _persistForCloud(msg);
   }
 
   /// Send a direct message to a specific friend
@@ -2022,6 +2029,27 @@ class BleMeshService extends ChangeNotifier {
     };
   }
 
+  Future<void> _persistForCloud(MeshMessage message) async {
+    if (message.type != MeshMessageType.sos &&
+        message.type != MeshMessageType.message) {
+      return;
+    }
+
+    final cloudMessage = CloudMessage(
+      messageId: message.id,
+      senderId: message.senderId,
+      senderNickname: message.senderNickname,
+      content: message.content,
+      timestamp: message.timestamp,
+      latitude: message.latitude,
+      longitude: message.longitude,
+      hopCount: message.hopCount,
+      receivedAt: DateTime.now(),
+      syncedToCloud: false,
+    );
+    await _cloudSyncService.storeAndMaybeSync(cloudMessage);
+  }
+
   // =========================================================================
   // Cleanup
   // =========================================================================
@@ -2056,6 +2084,7 @@ class BleMeshService extends ChangeNotifier {
     _rawPacketController.close();
     _statusController.close();
     _errorController.close();
+    await _cloudSyncService.dispose();
 
     // Call super to satisfy ChangeNotifier's mustCallSuper contract
     super.dispose();

@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  connectivity_plus
   flutter_ble_peripheral
   geolocator_windows
   permission_handler_windows
