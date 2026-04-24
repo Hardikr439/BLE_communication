@@ -10,6 +10,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/cloud_message.dart';
+import 'cloud_sync_service.dart';
+
 // ============================================================================
 // BLE SOS Service - Emergency Broadcast System
 // ============================================================================
@@ -559,6 +562,9 @@ class BleSosService {
       '📡 SOS SENT! Location: $coords | Max hops: ${packet.maxTtl}',
     );
 
+    // Sync SOS to cloud if internet available
+    unawaited(_syncSosToCloud(packet));
+
     await _broadcastPacket(packet);
   }
 
@@ -706,6 +712,9 @@ class BleSosService {
       _alertController.add(
         '🆘 SOS RECEIVED from ${_shortId(packet.originId)} | $hopInfo | Location: $coords | TTL: ${packet.ttl}',
       );
+
+      // Sync received SOS to cloud if internet available
+      unawaited(_syncSosToCloud(enrichedPacket));
     }
 
     // Relay if TTL > 0
@@ -794,6 +803,31 @@ class BleSosService {
         return 'Bluetooth';
       default:
         return permission.toString();
+    }
+  }
+
+  // =========================================================================
+  // Cloud Sync
+  // =========================================================================
+
+  /// Sync sent SOS to cloud backend if internet available
+  Future<void> _syncSosToCloud(SosPacket packet) async {
+    try {
+      final cloudMsg = CloudMessage(
+        messageId: packet.packetId,
+        senderId: _deviceId ?? 'unknown',
+        senderNickname: 'SOS-Alert',
+        content: packet.message,
+        timestamp: packet.timestamp,
+        latitude: packet.latitude,
+        longitude: packet.longitude,
+        hopCount: 0,
+        receivedAt: DateTime.now(),
+        syncedToCloud: false,
+      );
+      await CloudSyncService.instance.storeAndMaybeSync(cloudMsg);
+    } catch (e) {
+      debugPrint('Error syncing SOS to cloud: $e');
     }
   }
 
